@@ -51,7 +51,21 @@ def nki_bias_add_act(A, b, act='relu'):
     result = nl.ndarray((BATCH_SIZE, HIDDEN_SIZE), dtype=A.dtype, buffer=nl.hbm)
 
     # YOUR CODE HERE
+    max_p = nl.tile_size.pmax
+    for p in nl.affine_range(0, BATCH_SIZE, max_p):
+      a_tile = A[p:p+max_p, :]
+      c_tile = nl.add(a_tile,b)
+      c_tile = nl.act()
+      if act == 'relu':
+        c_tile = nl.relu(c_tile)
+      elif act == 'softmax':
+        c_tile = nl.softmax(c_tile)
+      elif act == 'sigmoid':
+        c_tile = nl.sigmoid(c_tile)
+      else:
+        raise ValueError(f"Unsupported activation function: {act}")
 
+      nl.store(result[p:p+max_p], c_tile)
     return result
 
 @nki.jit
