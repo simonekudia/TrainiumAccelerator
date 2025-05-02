@@ -7,8 +7,6 @@ import numpy as np
 from utils import BATCH_SIZE, INPUT_SIZE, HIDDEN_SIZE, OUTPUT_SIZE
 from matmul_kernels import nki_matmul_tiled_, nki_matmul_hoist_load_, nki_matmul_block_free_dimension_, nki_matmul_fully_optimized_
 
-max_p = nl.tile_size.pmax
-
 @nki.jit
 def nki_transpose(in_tensor):
     """NKI kernel to transpose a 2D tensor.
@@ -24,11 +22,13 @@ def nki_transpose(in_tensor):
 
     out_tensor = nl.ndarray((o_rows, o_cols), dtype=in_tensor.dtype, buffer=nl.hbm)
 
+    max_p = nl.tile_size.pmax
     # YOUR CODE HERE
-    for p in nl.affine_range(np.ceil(i_rows / nl.tile_size.pmax)):
-      i_p = p * nl.tile_size.pmax + nl.arange(min(max_p, i_rows - p* max_p))[:, None]
-      out_tensor[:, i_p] = nl.load_transpose2d(in_tensor[i_p, :])
-    
+    for p in nl.affine_range(0, i_rows, max_p):
+      for f in nl.affine_range(0, i_cols, max_p):
+        in_tile = in_tensor[p:p+max_p, f:f+max_p]
+        tile = nl.load_transpose2d(in_tile)
+        nl.store(out_tensor[f:f+max_p, p:p+max_p], tile)
     return out_tensor
 
 @nki.jit
@@ -125,10 +125,11 @@ def nki_predict(
   Returns:
       predictions: a 1D tensor of shape [BATCH_SIZE] with the predicted class for each input
   """
-  probs = # YOUR CODE HERE
-  BATCH_SIZE, OUTPUT_SIZE = probs.shape
-  predictions = nl.ndarray((BATCH_SIZE,), dtype=np.int32, buffer=nl.hbm)
+  pass
+  #probs = # YOUR CODE HERE
+  #BATCH_SIZE, OUTPUT_SIZE = probs.shape
+  #predictions = nl.ndarray((BATCH_SIZE,), dtype=np.int32, buffer=nl.hbm)
 
   # YOUR CODE HERE
 
-  return predictions
+  #return predictions
