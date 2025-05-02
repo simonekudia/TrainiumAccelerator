@@ -60,8 +60,6 @@ def nki_bias_add_act(A, b, act='relu'):
         c_tile = nl.relu(c_tile)
       elif act == 'softmax':
         c_tile = nl.softmax(c_tile)
-      elif act == 'sigmoid':
-        c_tile = nl.sigmoid(c_tile)
       else:
         raise ValueError(f"Unsupported activation function: {act}")
 
@@ -103,10 +101,18 @@ def nki_forward(
   else:
     raise ValueError(f"Unsupported matmul kernel: {matmul_kernel}")
 
-  # Layer 1
-  # YOUR CODE HERE  
+  # Layer 1 
+  # Transpose X for matrix multiplication
+  X_transpose = nki_transpose(X)
+  # Compute matrix multiplication of X and W1:
+  hidden_unit = nki_matmul(X_transpose, W1)
+  hidden_unit = nki_bias_add_act(hidden_unit, b1, act='relu')
 
   # Layer 2 (output)
+  hidden_unit_transpose = nki_transpose(hidden_unit)
+  # Compute matrix multiplication of hidden_unit and W2:
+  output = nki_matmul(hidden_unit_transpose, W2)
+  probs = nki_bias_add_act(output, b2, act='softmax')
   # YOUR CODE HERE
 
   return probs
@@ -139,11 +145,11 @@ def nki_predict(
   Returns:
       predictions: a 1D tensor of shape [BATCH_SIZE] with the predicted class for each input
   """
-  pass
-  #probs = # YOUR CODE HERE
+ 
+  probs = nki_forward(X, W1, b1, W2, b2, matmul_kernel)
   #BATCH_SIZE, OUTPUT_SIZE = probs.shape
-  #predictions = nl.ndarray((BATCH_SIZE,), dtype=np.int32, buffer=nl.hbm)
+  predictions = nl.ndarray((BATCH_SIZE,), dtype=np.int32, buffer=nl.hbm)
 
   # YOUR CODE HERE
 
-  #return predictions
+  return predictions
