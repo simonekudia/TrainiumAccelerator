@@ -7,6 +7,8 @@ import numpy as np
 from utils import BATCH_SIZE, INPUT_SIZE, HIDDEN_SIZE, OUTPUT_SIZE
 from matmul_kernels import nki_matmul_tiled_, nki_matmul_hoist_load_, nki_matmul_block_free_dimension_, nki_matmul_fully_optimized_
 
+max_p = nl.tile_size.pmax
+
 @nki.jit
 def nki_transpose(in_tensor):
     """NKI kernel to transpose a 2D tensor.
@@ -23,7 +25,10 @@ def nki_transpose(in_tensor):
     out_tensor = nl.ndarray((o_rows, o_cols), dtype=in_tensor.dtype, buffer=nl.hbm)
 
     # YOUR CODE HERE
-
+    for p in nl.affine_range(np.ceil(i_rows / nl.tile_size.pmax)):
+      i_p = p * nl.tile_size.pmax + nl.arange(min(max_p, i_rows - p* max_p))[:, None]
+      out_tensor[:, i_p] = nl.load_transpose2d(in_tensor[i_p, :])
+    
     return out_tensor
 
 @nki.jit
