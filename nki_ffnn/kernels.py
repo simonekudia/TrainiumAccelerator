@@ -48,22 +48,28 @@ def nki_bias_add_act(A, b, act='relu'):
     assert HIDDEN_SIZE == HIDDEN_SIZE_, "A and b must have the same HIDDEN_SIZE"
 
     # Create an output tensor
+    
     result = nl.ndarray((BATCH_SIZE, HIDDEN_SIZE), dtype=A.dtype, buffer=nl.hbm)
 
     # YOUR CODE HERE
     max_p = nl.tile_size.pmax
+    max_f = nl.tile_size.psum_fmax
+    
     for p in nl.affine_range(0, BATCH_SIZE, max_p):
-      a_tile = A[p:p+max_p, :]
-      c_tile = nl.add(a_tile,b)
-      c_tile = nl.act()
-      if act == 'relu':
-        c_tile = nl.relu(c_tile)
-      elif act == 'softmax':
-        c_tile = nl.softmax(c_tile)
-      else:
-        raise ValueError(f"Unsupported activation function: {act}")
+      for f in nl.affine_range(0, HIDDEN_SIZE, max_f):
+        a_tile = nl.load(A[p:p+max_p, f:f+max_f])
+        nl.device_print("a_tile", a_tile)
+        b_tile = nl.load(b[:, f:f+max_f])
+        nl.device_print("b_tile", b_tile)
+        c_tile = nl.add(a_tile,b_tile)
+        if act == 'relu':
+          c_tile = nl.relu(c_tile)
+        elif act == 'softmax':
+          c_tile = nl.softmax(c_tile, axis=1)
+        else:
+          raise ValueError(f"Unsupported activation function: {act}")
 
-      nl.store(result[p:p+max_p], c_tile)
+        nl.store(result[p:p+max_p, f:f+max_f], c_tile)
     return result
 
 @nki.jit
