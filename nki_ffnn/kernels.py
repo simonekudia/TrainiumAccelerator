@@ -159,5 +159,7 @@ def nki_predict(
   #indices_tensor = nl.ndarray([BATCH_SIZE, 8], dtype=nl.uint32, buffer=nl.shared_hbm)
   max_indices = nisa.nc_find_index8(max8, max8)
   for p in nl.affine_range(0, BATCH_SIZE, max_p):
+    max = nisa.max8(probs[p:p+max_p,:])
+    max_indices = nisa.nc_find_index8(probs[p:p+max_p,:], max)
     nl.store(predictions[p:p+max_p], max_indices[p:p+max_p, 0])
   return predictions
