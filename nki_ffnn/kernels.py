@@ -56,20 +56,17 @@ def nki_bias_add_act(A, b, act='relu'):
     max_f = nl.tile_size.psum_fmax
     
     for p in nl.affine_range(0, BATCH_SIZE, max_p):
-      for f in nl.affine_range(0, HIDDEN_SIZE, max_f):
-        a_tile = nl.load(A[p:p+max_p, f:f+max_f])
-        nl.device_print("a_tile", a_tile)
-        b_tile = nl.load(b[:, f:f+max_f])
-        nl.device_print("b_tile", b_tile)
-        c_tile = nl.add(a_tile,b_tile)
-        if act == 'relu':
-          c_tile = nl.relu(c_tile)
-        elif act == 'softmax':
-          c_tile = nl.softmax(c_tile, axis=1)
-        else:
-          raise ValueError(f"Unsupported activation function: {act}")
+      a_tile = nl.load(A[p:p+max_p, :])
+      b_tile = nl.load(b)
+      c_tile = nl.add(a_tile,b_tile)
+      if act == 'relu':
+        c_tile = nl.relu(c_tile)
+      elif act == 'softmax':
+        c_tile = nl.softmax(c_tile, axis=1)
+      else:
+        raise ValueError(f"Unsupported activation function: {act}")
 
-        nl.store(result[p:p+max_p, f:f+max_f], c_tile)
+      nl.store(result[p:p+max_p, :], c_tile)
     return result
 
 @nki.jit
@@ -157,5 +154,8 @@ def nki_predict(
   predictions = nl.ndarray((BATCH_SIZE,), dtype=np.int32, buffer=nl.hbm)
 
   # YOUR CODE HERE
+  max8 = nisa.max8(probs)
+  indices_tensor = nl.ndarray([BATCH_SIZE, 8], dtype=nl.uint32, buffer=nl.shared_hbm)
+  max_indices = nisa.max
 
   return predictions
