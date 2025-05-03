@@ -150,16 +150,15 @@ def nki_predict(
   """
  
   probs = nki_forward(X, W1, b1, W2, b2, matmul_kernel)
-  #BATCH_SIZE, OUTPUT_SIZE = probs.shape
+  BATCH_SIZE, OUTPUT_SIZE = probs.shape
   predictions = nl.ndarray((BATCH_SIZE,), dtype=np.int32, buffer=nl.hbm)
 
   # YOUR CODE HERE
   max_p = nl.tile_size.pmax
-  max8 = nisa.max8(probs)
-  #indices_tensor = nl.ndarray([BATCH_SIZE, 8], dtype=nl.uint32, buffer=nl.shared_hbm)
-  max_indices = nisa.nc_find_index8(max8, max8)
+  
   for p in nl.affine_range(0, BATCH_SIZE, max_p):
-    max = nisa.max8(probs[p:p+max_p,:])
-    max_indices = nisa.nc_find_index8(probs[p:p+max_p,:], max)
-    nl.store(predictions[p:p+max_p], max_indices[p:p+max_p, 0])
+    tile = nl.load(probs[p:p+max_p,])
+    max = nisa.max8(src=tile)
+    max_indices = nisa.nc_find_index8(data=tile, vals=max)
+    nl.store(predictions[p:p+max_p], max_indices[:,0])
   return predictions
