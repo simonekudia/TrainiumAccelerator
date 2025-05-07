@@ -230,14 +230,19 @@ Fill in the blanks to implement the `nki_transpose` kernel in `kernels.py`.
 - Hint 2: Use `nl.tile_size.pmax` to get the max partition dimension. Remember, the partition dimension is the first index unless otherwise specified ([Representing data in NKI](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/programming_model.html#representing-data-in-nki)).
 - Hint 3: Use iterators to loop through the indices when tiling: [NKI Language (Iterators)](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/nki.language.html#iterators)
 
-Once you have completed the kernel, run the following command to confirm your implementation works:
+Once you have completed the kernel, run the following command to confirm your implementation is functionally correct. This will use [`nki.simulate_kernel`](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/generated/nki.simulate_kernel.html) to run your kernel on CPU for an initial check.
+```bash
+python tester.py --test-transpose --simulate
+```
+
+Then, run the following command to compile and run the kernels on NKI. This will compile the code and run it on the NeuronCore hardware, so it will employ more restrictive checks to make sure you are abiding by the API and hardware limitations.
 ```bash
 python tester.py --test-transpose
 ```
 
-If you are not passing the tests, make sure to read the documentation carefully for the limits and restrictions on various NKI APIs. 
+If you are not passing the tests, make sure to read the documentation carefully for the limits and restrictions on various NKI APIs. Especially on the non-simulated version of the test, you may run into errors with the compiler, usually due to looping, indexing, and calling NKI APIs in ways that are not supported.
 
-You may also wish to print your intermediate tensor values within the NKI kernel. While this is not possible when running the kernel on Tranium, the `tester.py` script uses the `nki.simulate_kernel` feature, which enables device printing with [nl.device_print](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/generated/nki.language.device_print.html). Thus, you can put nl.device_print statements in your kernel if you are testing via the `tester.py` script.
+You may also wish to print your intermediate tensor values within the NKI kernel. Running the kernel with the `--simulate` flag will enable device printing with [`nl.device_print`](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/generated/nki.language.device_print.html) (make sure to read the function signature as you have to pass two seperate arguments, the string you want to prefix and the tensor you want to output). Thus, you can put `nl.device_print` statements in your kernel if you are running the test with `--simulate`. Make sure to comment out these `nl.device_print` statements when running without the `--simulate` flag.
 
 
 ### Step 4: Program the nki_bias_add_act kernel
@@ -247,7 +252,10 @@ Fill in the blanks to implement the `nki_bias_add_act` kernel in `kernels.py`.
 - Hint 1: Many of the [NKI math operations](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/nki.language.html#math-operations) allow for the operands to have different dimensions, as long as one can be broadcasted into the other.
 - Hint 2: Most common activation functions are available in the [NKI math operations](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/nki.language.html#math-operations)
 
-Once you have completed the kernel, run the following command to confirm your implementation works:
+Once you have completed the kernel, run the following commands to confirm your implementation works:
+```bash
+python tester.py --test-bias-add-act --simulate
+```
 ```bash
 python tester.py --test-bias-add-act
 ```
@@ -257,7 +265,10 @@ Similar to the reference numpy model, this kernel will combine the transpose, ma
 
 Fill in the blanks to implement the `nki_forward` kernel in `kernels.py`. 
 
-Once you have completed the kernel, run the following command to confirm your implementation works:
+Once you have completed the kernel, run the following commands to confirm your implementation works:
+```bash
+python tester.py --test-forward --simulate
+```
 ```bash
 python tester.py --test-forward
 ```
@@ -273,7 +284,10 @@ Follow the steps above to implement the `nki_predict` kernel in `kernels.py`.
 - Hint 1: You don't need to program much for Step 1
 - Hint 2: You may need to break Step 2 into two separate steps: 1) identify the max values and 2) identify the indices of the max values. Both of the NKI APIs you need for this can be found in the [NKI ISA manual](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/general/nki/api/nki.isa.html).
 
-Once you have completed the kernel, run the following command to confirm your implementation works:
+Once you have completed the kernel, run the following commands to confirm your implementation works:
+```bash
+python tester.py --test-predict --simulate
+```
 ```bash
 python tester.py --test-predict
 ```
@@ -414,23 +428,29 @@ python tester_ref.py --benchmark
 > 
 > The speed of your kernel on NumPy may give some insights on relative performance gain, but ultimately, they won't be accurate to the execution on Tranium with NKI. You should use NumPy brainstorming simply to ensure functional accuracy, and then immediately move to NKI for accurate performance testing and benchmarking. 
 
-
-### Step 2: Program and optimize conv2d
-Develop and optimize the `conv2d_nki` kernel in `conv2d.py`.
+### Step 2: Program conv2d
+Develop and program the `conv2d_nki` kernel in `conv2d.py`.
 
 Run the following command to simulate your kernel and confirm your implementation works functionally on basic tests:
 ```bash
 python tester.py --simulate --basic
 ```
 
-Once you have confirmed functional accuracy, simulate various test cases to ensure your implementation is robust to multiple input parameters. You can simulate specific test cases with the following command. View `utils.py` for the test case options.
-```bash
-python tester.py --simulate --test-case in128_out256_filter5x5_batch16_32x32_float16
-```
-
 Once you have confirmed functional accuracy, benchmark the basic tests to check the kernel's performance. 
 ```bash
 python tester.py --basic
+```
+
+If you have met the performance goals for all of the basic test cases, you may submit your kernel for full credit. You can recieve partial credit if your kernel is functionally correct even if it does not meet the performance threshold. See the [Submission Step](#step-3-submission) for more details. The remaining test cases will be used for the competition.
+
+
+### Step 3: Optimize conv2d
+
+Once you have confirmed functional accuracy and performance for the basic tests, you can move on to testing with the larger test fleet and optimizing your kernel further.
+
+Start by simulating various test cases to ensure your implementation is robust to multiple input parameters. You can simulate specific test cases with the following command. View `utils.py` for the test case options.
+```bash
+python tester.py --simulate --test-case in128_out256_filter5x5_batch16_32x32_float16
 ```
 
 You can also benchmark specific test cases with the following command.
@@ -443,20 +463,11 @@ Finally, run the full fleet of tests with the following command. Add the `--reco
 python tester.py --record
 ```
 
-If the script does not error, you have met the minimum performance requirements on the full fleet of tests! Make sure to add the file to your GitHub repository before submitting to Gradescope.
-```bash
-git add results/*
-```
-
-If you have met the performance goals for all of the kernels, you may submit your kernel for full credit. See the [Submission Step](#step-3-submission) for more details. 
+Once you are done optimizing, you may submit to Gradescope. See the [Submission Step](#step-3-submission) for more details.
 
 > [!IMPORTANT]
 >
 > The competition winners will be decided based on the best performance on the full fleet of tests, so once you meet the minimum requirements, we encourage you to try and optimize your kernel even further. We may rerun kernels on a larger fleet of tests to decide the competition winners, so make sure that your kernel can handle various ranges input parameters.
-
-> [!WARNING]
->
-> The script will also output results to files in `results/`, which will be used to grade your submission and track the leaderboard during the initial weeks of the competition. Do not modify these files before submitting -- **any attempt to tamper with results will be considered an act of academic dishonesty and impact your grade for the course**. We will rerun submissions in the final weeks of the competition to verify that your submission met the performance requirements, and we will update the leaderboard accordingly.
 
 #### Debugging and Optimizing Tips using Neuron Profile
 If you are having trouble meeting the performance requirements, make sure to carefully read the architecture documentation linked in the above sections, especially in the [Tranium Overview](#tranium-overview) section. You will likely see the most improvements in your performance by simply ensuring your kernel maps properly to the hardware parameters and architecture details.
