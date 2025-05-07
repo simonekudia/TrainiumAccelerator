@@ -34,11 +34,50 @@ def conv2d_nki(X, W, bias):
     # Initialize output array
     X_out = nl.ndarray(
         shape=(batch_size, out_channels, out_height, out_width),
-        dtype=X.dtype,
+        dtype=nl.bfloat16,
         buffer=nl.hbm,
     )
 
     # YOUR CODE HERE
 
+    max_p = nl.tile_size.pmax
+
+    i_b, i_oc, i_ic, i_kh, i_kw, i_oh, i_ow = np.mgrid[
+        0:batch_size,
+        0:out_channels,
+        0:in_channels,
+        0:filter_height,
+        0:filter_width,
+        0:out_height,
+        0:out_width
+    ]
+    
+    X_tile = nl.load(X[i_b, i_ic, i_oh + i_kh, i_ow + i_kw], dtype=nl.bfloat16)
+    W_tile = nl.load(W[i_oc, i_ic, i_kh, i_kw], dtype=nl.bfloat16)
+
+    out = np.sum(X_tile * W_tile, axis=[2,3,4])
+
+    out += bias[i_oc]
+
+    nl.store(X_out[i_b, i_oc, i_oh, i_ow], out)
 
     return X_out
+
+
+
+"""
+    X_reshaped = X.reshape(in_channels, batch_size, input_height, input_width)
+    W_reshaped = W.reshape(in_channels, filter_height * filter_width, out_channels)
+
+    for i_c in nl.affine_range(0, in_channels, max_p):
+        for i in nl.affine_range(out_height):
+            for j in nl.affine_range(out_width):
+                x_tile = nl.load(X[i_c: i_c + max_p, :, i : i + filter_height, j : j + filter_width])
+                w_tile = nl.load(W[i_c: i_c + max_p])
+                x_tile = nl.reshape
+                c_tile = nl.dot(x_tile, w_tile)
+                nl.store(X_out[:, :, i, j], c_tile)
+
+"""
+
+    

@@ -158,3 +158,32 @@ def conv2d_numpy_matmul_tiled(X, W, bias):
     out += bias.reshape(1, out_channels, 1, 1)
 
     return out
+
+def conv2d_numpy_matmul_brainstorm(X, W, bias):
+    batch_size, in_channels, input_height, input_width = X.shape
+    out_channels, in_channels_, filter_height, filter_width = W.shape
+
+    H_out = input_height - filter_height + 1
+    W_out = input_width - filter_width + 1
+
+    tile_sz = 128
+
+    # Generate convolution indices
+    i_b, i_oc, i_ic, i_kh, i_kw, i_oh, i_ow = np.mgrid[
+        0:batch_size,
+        0:out_channels,
+        0:in_channels,
+        0:filter_height,
+        0:filter_width,
+        0:H_out,
+        0:W_out
+    ]
+
+    X_tile = X[i_b, i_ic, i_oh + i_kh, i_ow + i_kw]
+    W_tile = W[i_oc, i_ic, i_kh, i_kw]
+    
+    out = np.sum(X_tile * W_tile, axis=[2,3,4])
+
+    out += bias[i_oc]
+
+    
