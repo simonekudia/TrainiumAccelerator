@@ -128,6 +128,32 @@ def nki_matmul_fully_optimized_(
   return result
 # NKI_EXAMPLE_21_END
 
+@nki.jit
+def nki_transpose(in_tensor):
+    """NKI kernel to transpose a 2D tensor.
+
+    Args:
+        in_tensor: an input tensor of shape [#rows, #cols]
+
+    Returns:
+        out_tensor: an output (transposed) tensor of shape [#cols, #rows]
+    """
+    i_rows, i_cols = in_tensor.shape
+    o_rows, o_cols = i_cols, i_rows
+
+    out_tensor = nl.ndarray((o_rows, o_cols), dtype=in_tensor.dtype, buffer=nl.sbuf)
+
+    max_p = nl.tile_size.pmax
+    # YOUR CODE HERE
+    for p in nl.affine_range(0, i_rows, max_p):
+      for f in nl.affine_range(0, i_cols, max_p):
+
+        in_tile = in_tensor[p:min(p+max_p, i_rows), f:min(f+max_p, i_cols)]
+        tile = nl.load_transpose2d(in_tile)
+        out_tensor[f:min(f+max_p, i_cols), p:min(p+max_p, i_rows)] = tile
+    return out_tensor
+
+
 
 """
 Performs a 2D convolution operation using NKI.
@@ -159,37 +185,61 @@ def conv2d_nki(X, W, bias):
         dtype=nl.bfloat16,
         buffer=nl.hbm,
     )
-    
-    X_reshaped = X.reshape((in_channels, batch_size, input_height, input_width)
+
+    X_reshaped = nl.ndarray(
+      shape = (in_channels, batch_size, input_height, input_width),
+      dtype = nl.bfloat16,
+      buffer = nl.hbm
     )
+
+    for i in nl.affine_range(0, input_height):
+       for j in nl.affine_range(0, input_width):
+          out = nki_transpose(X[:,:, i,j])
+          nl.store(X_reshaped[:,:, i,j], out)
+    
+    print("X_reshaped", X_reshaped.shape)
+    #X_reshaped = X.reshape((in_channels, batch_size, input_height, input_width))
     W_reshaped = W.reshape((in_channels, filter_height * filter_width, out_channels))
 
     # YOUR CODE HERE
     max_p = nl.tile_size.pmax
 
     for tile in nl.affine_range(0, in_channels,max_p):
-        X_tile = nl.load(X_reshaped[tile:tile+max_p, :, :, :], dtype  = nl.bfloat16)
         W_tile = nl.load(W_reshaped[tile:tile+max_p, :, :], dtype = nl.bfloat16)
         for c in nl.affine_range(max_p):
-            tile_x_c = X_tile[c, :, :, :]
-            tile_w_c = W_tile[c, :, :]
-            for i in nl.affine_range(out_height):
-                for j in nl.affine_range(out_width):
-                        x_ij = tile_x_c[:, i: i+filter_height, j: j+filter_width]
-                        x_ij_reshaped = x_ij.reshape((filter_height * filter_width, batch_size))
+            tile_x_c = nl.ndarray(
+              shape = (batch_size, input_height, input_width),
+              dtype = nl.bfloat16,
+              buffer = nl.sbuf
+            )
+            tile_x_c[...] = nl.load(X_reshaped[tile+c, :, :, :], dtype = nl.bfloat16)
+            print("tile_x_c", tile_x_c.shape)
+            #nl.device_print("tile_x_c", tile_x_c.shape)
+            tile_w_c = W_tile[c]
+            for i in nl.sequential_range(out_height):
+                for j in nl.sequential_range(out_width):
+                  x_ij = tile_x_c[:, i: i+filter_height, j: j+filter_width]
+                  x_ij_reshaped = nl.ndarray(
+                    shape = (filter_height * filter_width, batch_size),
+                    dtype = nl.bfloat16,
+                    buffer = nl.sbuf
+                  )
+                  for i_ij in nl.affine_range(0, filter_height * filter_width):
                     
-                        for out_tle in nl.sequential_range(0,out_channels, max_p):
-                           res_psum = nl.zeros((batch_size, max_p), nl.bfloat16, buffer=nl.psum)
-                           w_ij = tile_w_c[:, out_tle:out_tle+max_p]
-                           
-                           res_psum += nki_matmul_fully_optimized_(x_ij_reshaped, w_ij)
-                           b = nl.load(bias[out_tle:out_tle+max_p])
-                           out = nl.add(res_psum,b)
+                  x_ij_reshaped = nisa.nc_transpose(x_ij)
+                  x_ij_reshaped = x_ij.reshape((filter_height * filter_width, batch_size))
+                      
+                  for out_tle in nl.sequential_range(0,out_channels, max_p):
+                    res_psum = nl.zeros((batch_size, max_p), nl.bfloat16, buffer=nl.psum)
+                    w_ij = tile_w_c[:, out_tle:out_tle+max_p]
+                            
+                    res_psum += nki_matmul_fully_optimized_(x_ij_reshaped, w_ij)
+                    b = nl.load(bias[out_tle:out_tle+max_p])
+                    out = nl.add(res_psum,b)
 
-                           nl.store(X_out[:, out_tle:out_tle+max_p, i, j], out, dtype = nl.bfloat16)
-   
+                    nl.store(X_out[:, out_tle:out_tle+max_p, i, j], out, dtype = nl.bfloat16)
+    
     return X_out
-
 
 
                     
