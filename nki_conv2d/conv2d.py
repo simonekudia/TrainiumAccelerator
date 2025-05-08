@@ -224,10 +224,12 @@ def conv2d_nki(X, W, bias):
                     dtype = nl.bfloat16,
                     buffer = nl.sbuf
                   )
-                  for i_ij in nl.affine_range(0, filter_height * filter_width):
+                  for k in nl.affine_range(filter_height):
+                     for j in nl.affine_range(filter_width):
+                        x_ij_reshaped[k*filter_width + j, :] = (x_ij[:, k, j])
                     
-                  x_ij_reshaped = nisa.nc_transpose(x_ij)
-                  x_ij_reshaped = x_ij.reshape((filter_height * filter_width, batch_size))
+                  # x_ij_reshaped = nisa.nc_transpose(x_ij)
+                  # x_ij_reshaped = x_ij.reshape((filter_height * filter_width, batch_size))
                       
                   for out_tle in nl.sequential_range(0,out_channels, max_p):
                     res_psum = nl.zeros((batch_size, max_p), nl.bfloat16, buffer=nl.psum)
