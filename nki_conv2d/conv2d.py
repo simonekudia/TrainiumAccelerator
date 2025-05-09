@@ -193,12 +193,13 @@ def conv2d_nki(X, W, bias):
     dtype = nl.bfloat16,
     buffer = nl.hbm
   )
-
+  """
   for i in nl.affine_range(0, input_height):
     for j in nl.affine_range(0, input_width):
       out = nki_transpose(X[:,:, i,j])
-      nl.store(X_reshaped[:,:, i,j], out)
+      nl.store(X_reshaped[:,:, i,j], out)"""
   
+  X_reshaped = X.reshape((in_channels, batch_size, input_height, input_width))
   W_reshaped = W.reshape((in_channels, filter_height * filter_width, out_channels))
   
 
@@ -208,7 +209,7 @@ def conv2d_nki(X, W, bias):
   BLOCKS_W = out_channels // max_p
 
   tiles_out = nl.zeros(
-    shape = (BLOCKS_W, nl.par_dim(max_p), batch_size, out_height, out_width),
+    shape = (BLOCKS_W, batch_size, nl.par_dim(max_p), out_height, out_width),
     dtype = nl.bfloat16,
     buffer = nl.sbuf,
   )
@@ -258,21 +259,27 @@ def conv2d_nki(X, W, bias):
           #out = nl.ndarray((batch_size, (max_p)), dtype = nl.float32, buffer = nl.psum)
                 
           w_ij[:,:] = tile_w_c[c, :, out_tle:out_tle+max_p]
-          res_psum += nisa.nc_matmul(w_ij,x_ij_reshaped) 
+
+          out = nisa.nc_matmul(x_ij_reshaped, w_ij)
+
+          nl.store(X_out[:, out_tle:out_tle+max_p, i, j], out)
+
+          #res_psum += nisa.nc_matmul(w_ij,x_ij_reshaped) 
           #out = nki_matmul_fully_optimized_(x_ij_reshaped,w_ij)
-          b = nl.load(bias[out_tle:out_tle+max_p])
-          b = nl.broadcast_to(b, shape=res_psum.shape)
-          res_psum += b
-          tiles_out[out_tle//max_p, out_tle:out_tle+max_p, i, j] = nl.copy(res_psum)
+          #b = nl.load(bias[out_tle:out_tle+max_p])
+          #b = nl.broadcast_to(b, shape=res_psum.shape)
+          #res_psum += b
+          #tiles_out[out_tle//max_p, :, :, i, j] = nl.copy(res_psum)
           #print(res_psum.shape)
           #tiles_Out[:,out_tle//max_p, out_tle:out_tle+max_p, i, j] += out
+    res_sb = nl.copy(res_psum)
+    tiles_out[]
 
-
-            
-  tiles_out_reshaped = tiles_out.reshape(BLOCKS_W, batch_size, max_p, out_height, out_width)
+  """          
+  tiles_out_reshaped = tiles_out.reshape((BLOCKS_W, batch_size, max_p, out_height, out_width))
   for out_tile in nl.affine_range(0, out_channels, max_p):
     oh, ow = nl.mgrid[0:out_height, 0:out_width]
-    nl.store(X_out[:, out_tile:out_tile+max_p, :, :], tiles_out_reshaped[out_tile//max_p, :, out_tile:out_tile+max_p, :, :])
+    nl.store(X_out[:, out_tile:out_tile+max_p, :, :], tiles_out_reshaped[out_tile//max_p, :, out_tile:out_tile+max_p, :, :])"""
   return X_out
 
   """
