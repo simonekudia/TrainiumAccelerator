@@ -179,6 +179,8 @@ def conv2d_nki(X, W, bias):
     out_height = input_height - filter_height + 1
     out_width = input_width - filter_width + 1
 
+    filter_size = filter_height * filter_width
+
     # Initialize output array
     X_out = nl.ndarray(
         shape=(batch_size, nl.par_dim(out_channels), out_height, out_width),
@@ -203,8 +205,28 @@ def conv2d_nki(X, W, bias):
 
     # YOUR CODE HERE
     max_p = nl.tile_size.pmax
+    BLOCKS_X = in_channels // max_p
+    BLOCKS_W = out_channels // max_p
+
+    tiles_X = nl.ndarray(
+      shape = (BLOCKS_X, nl.par_dim(max_p), batch_size, input_height, input_width),
+      dtype = nl.bfloat16,
+      buffer = nl.sbuf,
+    )
+    tiles_W = nl.ndarray(
+      shape = (BLOCKS_X, nl.par_dim(max_p), filter_height*filter_width, out_channels),
+      dtype = nl.bfloat16,
+      buffer = nl.sbuf,
+    )
+
+    i_X = nl.mgrid[0:max_p, 0:batch_size, 0:input_height, 0:input_width]
+    i_W = nl.mgrid[0:max_p, 0:filter_size, 0:out_channels]
 
     for tile in nl.affine_range(0, in_channels,max_p):
+        tiles_X[tile, i_X.p, :, : ] = nl.load(X_reshaped[tile + i_X.p, :, :, :])
+        tiles_W[tile, i_W.p, :, : ] = nl.load(W_reshaped[tile + i_W.p, :, :])
+        print("tiles_X", tiles_X.shape)
+        print("tileX[0]", tiles_X[0].shape)
         W_tile = nl.load(W_reshaped[tile:tile+max_p, :, :], dtype = nl.bfloat16)
         for c in nl.affine_range(max_p):
             tile_x_c = nl.ndarray(
