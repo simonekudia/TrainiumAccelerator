@@ -208,12 +208,6 @@ def conv2d_nki(X, W, bias):
   BLOCKS_X = in_channels // max_p
   BLOCKS_W = out_channels // max_p
 
-  tiles_out = nl.zeros(
-    shape = (BLOCKS_W, batch_size, nl.par_dim(max_p), out_height, out_width),
-    dtype = nl.bfloat16,
-    buffer = nl.sbuf,
-  )
-
   ic, bs, ih, iw = nl.mgrid[0:max_p, 0:batch_size, 0:input_height, 0:input_width]
   f_ic, f, oc = nl.mgrid[0:max_p, 0:filter_size, 0:out_channels]
 
@@ -231,11 +225,15 @@ def conv2d_nki(X, W, bias):
   tile_x_c[ic, bs, ih, iw] = nl.load(X_reshaped[ic, bs, ih, iw])
   tile_w_c[f_ic, f, oc] = nl.load(W_reshaped[f_ic, f, oc])
 
-
+  tiles_out = nl.zeros(
+    shape = (BLOCKS_W, batch_size, nl.par_dim(max_p), out_height, out_width),
+    dtype = nl.bfloat16,
+    buffer = nl.sbuf,
+  )
   for out_tile in nl.affine_range(0, out_channels, max_p):
     for i in nl.affine_range(out_height):
       for j in nl.affine_range(out_width):
-        res_psum = nl.zeros((batch_size, max_p), dtype=nl.float32, buffer=nl.psum)
+        res_psum = nl.zeros((nl.par_dim(batch_size), max_p), dtype=nl.float32, buffer=nl.psum)
         for c in nl.affine_range(max_p):
           x_ij = nl.ndarray(
             shape = (nl.par_dim(batch_size), filter_height, filter_width),
@@ -264,13 +262,28 @@ def conv2d_nki(X, W, bias):
 
           res_psum += nisa.nc_matmul(x_ij_reshaped, w_ij)
 
-        tiles_out[out_tile // max_p,:, :,i,j] = nl.copy(res_psum)
+        b = nl.load(bias[out_tile:out_tile+max_p]).reshape((1, max_p,))
+        b = nl.broadcast_to(b, shape=res_psum.shape)
+        res_psum += b
+        
+        out = nl.ndarray(
+          shape = (batch_size, max_p),
+          dtype = nl.bfloat16,
+          buffer = nl.sbuf
+        )
+        out = nl.copy(res_psum)
+        print(out)
+        
+        nl.store(X_out[:, out_tile:out_tile+max_p, i, j], value=out)
+        #tiles_out[int(out_tile) // max_p,:, :,i,j] = out_tile
 
-          
+  """      
   #tiles_out_reshaped = tiles_out.reshape((BLOCKS_W, batch_size, max_p, out_height, out_width))
   for out_tile in nl.affine_range(0, out_channels, max_p):
     #oh, ow = nl.mgrid[0:out_height, 0:out_width]
-    nl.store(X_out[:, out_tile:out_tile+max_p, :, :], tiles_out[out_tile//max_p, :, out_tile:out_tile+max_p, :, :])
+    b = nl.load(bias[out_tile:out_tile+max_p]).reshape((1, max_p, 1, 1))
+    tiles_out[out_tile//max_p, :, :, :, :] += b
+    nl.store(X_out[:, out_tile:out_tile+max_p, :, :], tiles_out[out_tile//max_p, :, :, :, :])"""
   return X_out
 
   """
