@@ -199,21 +199,29 @@ def conv2d_nki(X, W, bias):
     dtype = nl.bfloat16,
     buffer = nl.hbm
   )
-
+  X.reshaped = X.reshape((in_channels, batch_size, input_height, input_width))
+  W_reshaped = W.reshape((in_channels, filter_height * filter_width, out_channels))
   max_p = nl.tile_size.pmax
   
   for out_tile in nl.affine_range(0, out_channels, max_p):
-    res_sbuf = nl.zeros((batch_size, max_p, out_height, out_width), dtype = X.dtype, buffer = nl.sbuf)
+    res_sbuf = nl.zeros((batch_size, nl.par_dim(max_p), out_height, out_width), dtype = X.dtype, buffer = nl.sbuf)
     for in_tile in nl.affine_range(0, in_channels, max_p):
       for ih_tile in nl.affine_range(0, input_height, max_p):
-        X_tile = nl.load(X_reshaped[in_tile:in_tile + 128, :, ih_tile:ih_tile+128], dtype = X.dtype)
+        print(X_reshaped.shape)
+        min_ih = int(min(ih_tile + max_p, input_height))
+        min_in = min(max_p, in_channels - ih_tile)
+        X_tile = nl.ndarray((max_p, batch_size, input_height, input_width), dtype = X.dtype, buffer = nl.sbuf)
+        X_tile[...] = nl.load(X_reshaped[in_tile:in_tile + 128, :, ih_tile:min_ih], dtype = X.dtype)
 
-        W_tile = nl.load(W_reshaped[in_tile:in_tile+128, out_tile:out_tile+128, ], dtype = W.dtype)
+        W_tile = nl.load(W[out_tile:out_tile+128, in_tile:in_tile+128], dtype = W.dtype)
+        W_tile.reshape((max_p, filter_height * filter_width, max_p))
         for i in nl.affine_range(ih_tile, min(ih_tile + max_p, out_height)):
           for j in nl.affine_range(out_width):
             res_psum = nl.zeros((batch_size, 128), dtype = nl.float32, buffer = nl.psum)
             for c in nl.affine_range(max_p):
-              img_patch = X_tile[c, :, i: i+filter_height, j:j+filter_width].reshape((filter_height * filter_width, batch_size))
+              img_patch = X_tile[c, :, i:i + filter_height, j:j + filter_width]
+              img_patch = img_patch.reshape((filter_height * filter_width, batch_size))
+               #.reshape((filter_height * filter_width, batch_size))
               w_patch = W_tile[c].reshape((filter_height * filter_width, max_p))
               res_psum += nisa.nc_matmul(img_patch, w_patch)
             copy = nl.copy(res_psum)
