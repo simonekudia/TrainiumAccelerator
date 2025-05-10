@@ -178,7 +178,7 @@ def conv2d_nki(X, W, bias):
   X_reshaped = X.reshape((batch_size, in_channels, input_height, input_width))
   W_reshaped = W.reshape((filter_height, filter_width, in_channels, out_channels))
 
-  for b in nl.affine_range(batch_size):
+  for b in nl.affine_range(0,batch_size, 2):
     #X[b].reshape((blocks_in, nl.par_dim(tile_in), in_free_dim))
     for bl_out in nl.affine_range(n_tiles_c_out):
       b_t = nl.load(bias[bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax], dtype = X.dtype)
@@ -186,10 +186,12 @@ def conv2d_nki(X, W, bias):
       #out_sbuf = nl.zeros((c_out_pmax, out_width), dtype = X.dtype, buffer = nl.sbuf)
       for o_r in nl.affine_range(out_height):
         #out_sbuf = nl.zeros((c_out_pmax, out_width), dtype = X.dtype, buffer = nl.sbuf)
-        res_psum = nl.zeros((c_out_pmax, out_width), dtype = nl.float32, buffer = nl.psum)
+        res_psum1 = nl.zeros((c_out_pmax, out_width), dtype = nl.float32, buffer = nl.psum)
+        res_psum2 = nl.zeros((c_out_pmax, out_width), dtype = nl.float32, buffer = nl.psum)
         for bl_in in nl.affine_range(n_tiles_c_in):
             input_tile = nl.ndarray(shape = (c_in_pmax, filter_height, input_width), dtype = X.dtype, buffer = nl.sbuf)
             input_tile[...] = nl.load(X_reshaped[b, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax, o_r: o_r + filter_height], dtype = X.dtype) 
+            input_tile2 = nl.load(X_reshaped[b+1, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax, o_r: o_r + filter_height], dtype = X.dtype) 
             filter_t = nl.ndarray(shape= (c_out_pmax, c_in_pmax, filter_height, filter_width), dtype = W.dtype, buffer = nl.sbuf)
             filter_t[...] = nl.load(W[ bl_out * c_out_pmax: (bl_out + 1) * c_out_pmax, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax,], dtype = W.dtype)
             for i in nl.affine_range(filter_height):
@@ -202,11 +204,15 @@ def conv2d_nki(X, W, bias):
                 #filter_tile[...] = nl.load(W[bl_out * c_out_pmax: (bl_out + 1) * c_out_pmax,  bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax,i, j], dtype = W.dtype)
                 #filter_tile[...] = nl.load(W_reshaped[i, j, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax, bl_out * c_out_pmax: (bl_out + 1) * c_out_pmax], dtype = W.dtype)
                 #img_tile = nl.ndarray(shape = (c_in_pmax, out_width), dtype = X.dtype, buffer = nl.sbuf)
-                img_tile = input_tile[:, i, j:j + out_width]
-                res_psum += nisa.nc_matmul(filter_tile_transpose, img_tile).reshape((c_out_pmax, out_width))
-        out_sbuf = nl.add(nl.copy(res_psum), b_t)
+                img_tile1 = input_tile[:, i, j:j + out_width]
+                img_tile2 = input_tile2[:, i, j:j + out_width]
+                res_psum1 += nisa.nc_matmul(filter_tile_transpose, img_tile1).reshape((c_out_pmax, out_width))
+                res_psum2 += nisa.nc_matmul(filter_tile_transpose, img_tile2).reshape((c_out_pmax, out_width))
+        out_sbuf1 = nl.add(nl.copy(res_psum1), b_t)
+        out_sbuf2 = nl.add(nl.copy(res_psum2), b_t)
         #out_sbuf[:, :] = nl.add(out_sbuf[:, :], nl.copy(res_psum))
         #out_sbuf = nl.add(out_sbuf, b_t)
-        nl.store(X_out[b, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax, o_r], value = out_sbuf)
+        nl.store(X_out[b, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax, o_r], value = out_sbuf1)
+        nl.store(X_out[b+1, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax, o_r], value = out_sbuf1)
 
   return X_out  
