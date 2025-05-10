@@ -168,22 +168,51 @@ def conv2d_numpy_matmul_brainstorm(X, W, bias):
 
     tile_sz = 128
 
-    # Generate convolution indices
-    i_b, i_oc, i_ic, i_kh, i_kw, i_oh, i_ow = np.mgrid[
-        0:batch_size,
-        0:out_channels,
-        0:in_channels,
-        0:filter_height,
-        0:filter_width,
-        0:H_out,
-        0:W_out
-    ]
+    W_reshaped = np.moveaxis(W, [0, 1, 2, 3], [2,3,0,1])
+    print("W_reshaped.shape", W_reshaped.shape)
 
-    X_tile = X[i_b, i_ic, i_oh + i_kh, i_ow + i_kw]
-    W_tile = W[i_oc, i_ic, i_kh, i_kw]
-    
-    out = np.sum(X_tile * W_tile, axis=[2,3,4])
+    out = np.zeros((batch_size, out_channels, H_out, W_out))
 
-    out += bias[i_oc]
+    for b in range(batch_size):
+        for o_r in range(H_out):
+            for i in range(filter_height):
+                for j in range(filter_width):
+                    x_ij = X[b, :, i+o_r, j: j + W_out].reshape(in_channels, W_out)
+                    w_ij = W_reshaped[i, j]
+                    out[b, :, o_r, :] += (w_ij @ x_ij).reshape(out_channels, W_out)
+        out[b, :, :, :] += bias.reshape(out_channels, 1, 1)
+    return out
+
+def conv2d_numpy_matmul_brainstorm_tiled(X, W, bias):
+    batch_size, in_channels, input_height, input_width = X.shape
+    out_channels, in_channels_, filter_height, filter_width = W.shape
+
+    H_out = input_height - filter_height + 1
+    W_out = input_width - filter_width + 1
+
+    tile_sz = 128
+    input_tile = input_height // 2
+
+    W_reshaped = np.moveaxis(W, [0, 1, 2, 3], [2,3,0,1])
+    print("W_reshaped.shape", W_reshaped.shape)
+
+    out = np.zeros((batch_size, out_channels, H_out, W_out))
+    print(input_tile, input_height, input_width)
+
+    for b in range(batch_size):
+        for oc in range(0, out_channels, tile_sz):
+            b_tile = bias[oc: oc + tile_sz]
+            b_tile = b_tile.reshape(tile_sz, 1)
+            for o_r in range(H_out):
+                for ic in range(0, in_channels, tile_sz):
+                    for i in range(filter_height):
+                        for j in range(filter_width):
+                                    x_ij = X[b, ic: ic + tile_sz, i+o_r, j: j+ W_out].reshape(tile_sz, -1)
+                                    w_ij = W_reshaped[i, j, oc: oc + tile_sz, ic: ic + tile_sz]
+                                    out[b, oc: oc + tile_sz, o_r] += (w_ij @ x_ij).reshape(tile_sz, W_out)
+            # Add the bias
+                out[b, oc:oc+tile_sz, o_r, :] += b_tile
+    return out
+
 
     

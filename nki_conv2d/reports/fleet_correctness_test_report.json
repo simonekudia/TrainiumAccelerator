@@ -1,0 +1,86 @@
+{
+    "in128_out128_filter3x3_batch16_256x256_float16": {
+        "gen_data": 1.3678524494171143,
+        "exec_time": 29.884085416793823,
+        "ref_exec_time": 40.85572075843811,
+        "correct": true
+    },
+    "in128_out128_filter5x5_batch16_32x32_float16": {
+        "gen_data": 0.023348569869995117,
+        "exec_time": 14.256422281265259,
+        "ref_exec_time": 1.321427583694458,
+        "correct": true
+    },
+    "in128_out256_filter3x3_batch4_32x32_float32": {
+        "gen_data": 0.0049896240234375,
+        "exec_time": 10.365302324295044,
+        "ref_exec_time": 0.004748821258544922,
+        "correct": true
+    },
+    "in128_out256_filter3x3_batch4_256x256_float16": {
+        "gen_data": 0.34601664543151855,
+        "exec_time": 18.71178126335144,
+        "ref_exec_time": 20.337053775787354,
+        "correct": true
+    },
+    "in128_out256_filter3x3_batch16_32x32_float32": {
+        "gen_data": 0.0176241397857666,
+        "exec_time": 13.18797492980957,
+        "ref_exec_time": 0.0186917781829834,
+        "correct": true
+    },
+    "in128_out256_filter3x3_batch64_32x32_float16": {
+        "gen_data": 0.08542561531066895,
+        "exec_time": 27.549471616744995,
+        "ref_exec_time": 4.3823347091674805,
+        "correct": true
+    },
+    "in128_out256_filter5x5_batch4_32x32_float32": {
+        "gen_data": 0.008446216583251953,
+        "exec_time": 11.734559535980225,
+        "ref_exec_time": 0.027843475341796875,
+        "correct": true
+    },
+    "in128_out256_filter5x5_batch16_32x32_float16": {
+        "gen_data": 0.024964094161987305,
+        "exec_time": 20.482312202453613,
+        "ref_exec_time": 2.6208858489990234,
+        "correct": true
+    },
+    "in256_out256_filter3x3_batch4_32x32_float32": {
+        "gen_data": 0.009917497634887695,
+        "exec_time": 11.066001892089844,
+        "ref_exec_time": 0.007802009582519531,
+        "correct": true
+    },
+    "in256_out256_filter3x3_batch16_32x32_float16": {
+        "gen_data": 0.040873050689697266,
+        "exec_time": 17.725499868392944,
+        "ref_exec_time": 2.1366114616394043,
+        "correct": true
+    },
+    "in256_out256_filter3x3_batch64_32x32_float16": {
+        "gen_data": 0.1708080768585205,
+        "exec_time": 55.670010805130005,
+        "ref_exec_time": 8.722111701965332,
+        "correct": true
+    },
+    "in256_out256_filter5x5_batch4_32x32_float32": {
+        "gen_data": 0.016678333282470703,
+        "exec_time": 14.823974370956421,
+        "ref_exec_time": 0.028240680694580078,
+        "correct": true
+    },
+    "in256_out256_filter5x5_batch16_32x32_float16": {
+        "gen_data": 0.04978132247924805,
+        "exec_time": 42.86200189590454,
+        "ref_exec_time": 9.830558061599731,
+        "correct": true
+    },
+    "in256_out256_filter5x5_batch64_32x32_float16": {
+        "gen_data": 0.17896032333374023,
+        "exec_time": 126.47029232978821,
+        "ref_exec_time": 39.06450319290161,
+        "correct": true
+    }
+}

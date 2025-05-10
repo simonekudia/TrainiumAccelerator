@@ -128,33 +128,6 @@ def nki_matmul_fully_optimized_(
   return result
 # NKI_EXAMPLE_21_END
 
-@nki.jit
-def nki_transpose(in_tensor):
-    """NKI kernel to transpose a 2D tensor.
-
-    Args:
-        in_tensor: an input tensor of shape [#rows, #cols]
-
-    Returns:
-        out_tensor: an output (transposed) tensor of shape [#cols, #rows]
-    """
-    i_rows, i_cols = in_tensor.shape
-    o_rows, o_cols = i_cols, i_rows
-
-    out_tensor = nl.ndarray((o_rows, o_cols), dtype=in_tensor.dtype, buffer=nl.sbuf)
-
-    max_p = nl.tile_size.pmax
-    # YOUR CODE HERE
-    for p in nl.affine_range(0, i_rows, max_p):
-      for f in nl.affine_range(0, i_cols, max_p):
-
-        in_tile = in_tensor[p:min(p+max_p, i_rows), f:min(f+max_p, i_cols)]
-        tile = nl.load_transpose2d(in_tile)
-        out_tensor[f:min(f+max_p, i_cols), p:min(p+max_p, i_rows)] = tile
-    return out_tensor
-
-
-
 """
 Performs a 2D convolution operation using NKI.
 Args:
@@ -183,176 +156,57 @@ def conv2d_nki(X, W, bias):
 
     # Initialize output array
   X_out = nl.ndarray(
-    shape=(batch_size, nl.par_dim(out_channels), out_height, out_width),
-    dtype=nl.bfloat16,
+    shape=(batch_size, out_channels, out_height, out_width),
+    dtype=X.dtype,
     buffer=nl.hbm,
   )
 
-  X_reshaped = nl.ndarray(
-    shape = (in_channels, batch_size, input_height, input_width),
-    dtype = nl.bfloat16,
-    buffer = nl.hbm
-  )
-  """
-  for i in nl.affine_range(0, input_height):
-    for j in nl.affine_range(0, input_width):
-      out = nki_transpose(X[:,:, i,j])
-      nl.store(X_reshaped[:,:, i,j], out)"""
-  
-  X_reshaped = X.reshape((in_channels, batch_size, input_height, input_width))
-  W_reshaped = W.reshape((in_channels, filter_height * filter_width, out_channels))
-  
+  c_in_pmax = nl.tile_size.pmax
+  n_tiles_c_in = in_channels // c_in_pmax
+  c_out_pmax = nl.tile_size.pmax
+  n_tiles_c_out = out_channels // c_out_pmax
 
-  # YOUR CODE HERE
-  max_p = nl.tile_size.pmax
-  BLOCKS_X = in_channels // max_p
-  BLOCKS_W = out_channels // max_p
+  tiles_test = in_channels * input_height // c_in_pmax
 
-  ic, bs, ih, iw = nl.mgrid[0:max_p, 0:batch_size, 0:input_height, 0:input_width]
-  f_ic, f, oc = nl.mgrid[0:max_p, 0:filter_size, 0:out_channels]
 
-  #tile_x_c[ic, bs, ih, iw] = nl.load(X_reshaped[ic, bs, ih, iw])
-  #tile_w_c[f_ic, f, oc] = nl.load(W_reshaped[f_ic, f, oc])
+  free_dim_max = input_height // 2
 
-  # tiles_out = nl.zeros(
-  #   shape = (BLOCKS_W, batch_size, nl.par_dim(max_p), out_height, out_width),
-  #   dtype = X_out.dtype,
-  #   buffer = nl.sbuf,
-  # )
-    
-  for out_tile in nl.affine_range(0, out_channels, max_p):
-    for i in nl.affine_range(out_height):
-      for j in nl.affine_range(out_width):
-        res_psum = nl.zeros((nl.par_dim(batch_size), max_p), dtype=nl.float32, buffer=nl.psum)
-        tile_x_c = nl.ndarray(shape = (max_p, nl.par_dim(batch_size), input_height, input_width),dtype = X.dtype,buffer = nl.sbuf)
-        tile_w_c = nl.ndarray(shape = (max_p, nl.par_dim(filter_height * filter_width), out_channels),dtype = W.dtype,buffer = nl.sbuf
-  )
-        for in_tile in nl.affine_range(0, in_channels, max_p):
-          ic, bs, ih, iw = nl.arange(max_p)[:, None, None, None], nl.arange(batch_size)[None, :, None, None], nl.arange(input_height)[None, None, :, None], nl.arange(input_width)[None, None, None, :]
-          f_ic, f, oc = nl.arange(max_p)[:, None, None], nl.arange(filter_size)[None, :, None], nl.arange(out_channels)[None, None, :]
-          tile_x_c[ic, bs, ih, iw] = nl.load(X_reshaped[ic, bs, ih, iw])
-          tile_w_c[f_ic, f, oc] = nl.load(W_reshaped[f_ic, f, oc])
-          print(tile_x_c)
-          for c in nl.affine_range(max_p):
-            x_ij = nl.ndarray(
-              shape = (batch_size, filter_height, filter_width),
-              dtype = tile_x_c.dtype,
-              buffer = nl.sbuf
-            )
-            x_ij[:,:,:]= tile_x_c[c, :, i: i+filter_height, j: j+filter_width]
+  #in_free_dim = input_height * input_width
+  #tile_in = c_in_pmax * in_free_dim
+  #blocks_in = in_channels * in_free_dim // tile_in
 
-            x_ij_reshaped = nl.ndarray(
-              shape = (filter_height * filter_width, batch_size),
-              dtype = x_ij.dtype,
-              buffer = nl.sbuf
-            )
-            #x_ij_reshaped = x_ij.reshape((batch_size, filter_height * filter_width))
-            x_ij_reshaped = x_ij.reshape((filter_height * filter_width, batch_size))
-          
-          
-            w_ij = nl.ndarray(
-              shape = (nl.par_dim(filter_size), max_p),
-              dtype = tile_w_c.dtype,
-              buffer = nl.sbuf
-              )
-            #out = nl.ndarray((batch_size, (max_p)), dtype = nl.float32, buffer = nl.psum)
-                    
-            w_ij[:,:] = tile_w_c[c, :, out_tile:out_tile+max_p]
+  X_reshaped = X.reshape((batch_size, in_channels, input_height, input_width))
+  W_reshaped = W.reshape((filter_height, filter_width, in_channels, out_channels))
 
-            res_psum += nisa.nc_matmul(x_ij_reshaped, w_ij)
+  for b in nl.affine_range(batch_size):
+    #X[b].reshape((blocks_in, nl.par_dim(tile_in), in_free_dim))
+    for bl_out in nl.affine_range(n_tiles_c_out):
+      b_t = nl.load(bias[bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax], dtype = X.dtype)
+      b_t = b_t.reshape((c_out_pmax, 1))
+      #out_sbuf = nl.zeros((c_out_pmax, out_width), dtype = X.dtype, buffer = nl.sbuf)
+      for o_r in nl.affine_range(out_height):
+        #out_sbuf = nl.zeros((c_out_pmax, out_width), dtype = X.dtype, buffer = nl.sbuf)
+        res_psum = nl.zeros((c_out_pmax, out_width), dtype = nl.float32, buffer = nl.psum)
+        for bl_in in nl.affine_range(n_tiles_c_in):
+            input_tile = nl.ndarray(shape = (c_in_pmax, filter_height, input_width), dtype = X.dtype, buffer = nl.sbuf)
+            input_tile[...] = nl.load(X_reshaped[b, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax, o_r: o_r + filter_height], dtype = X.dtype) 
+            filter_t = nl.ndarray(shape= (c_out_pmax, c_in_pmax, filter_height, filter_width), dtype = W.dtype, buffer = nl.sbuf)
+            filter_t[...] = nl.load(W[ bl_out * c_out_pmax: (bl_out + 1) * c_out_pmax, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax,], dtype = W.dtype)
+            for i in nl.affine_range(filter_height):
+              for j in nl.affine_range(filter_width):
+              
+                filter_tile = nl.ndarray(shape = (c_in_pmax, c_out_pmax),dtype = W.dtype,buffer = nl.sbuf)
+                filter_tile[...] = filter_t[:, :, i, j]
+                filter_tile_transpose = nisa.nc_transpose(filter_tile)
 
-          b = nl.load(bias[out_tile:out_tile+max_p]).reshape((1, max_p,))
-          b = nl.broadcast_to(b, shape=res_psum.shape)
-          res_psum += b
-          
-          out = nl.ndarray(
-            shape = (batch_size, max_p),
-            dtype = X_out.dtype,
-            buffer = nl.sbuf
-          )
-          out = nl.copy(res_psum)
-          print(out)
-          
-          nl.store(X_out[:, out_tile:out_tile+max_p, i, j], value=out)
-          #tiles_out[int(out_tile) // max_p,:, :,i,j] = out_tile
+                #filter_tile[...] = nl.load(W[bl_out * c_out_pmax: (bl_out + 1) * c_out_pmax,  bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax,i, j], dtype = W.dtype)
+                #filter_tile[...] = nl.load(W_reshaped[i, j, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax, bl_out * c_out_pmax: (bl_out + 1) * c_out_pmax], dtype = W.dtype)
+                #img_tile = nl.ndarray(shape = (c_in_pmax, out_width), dtype = X.dtype, buffer = nl.sbuf)
+                img_tile = input_tile[:, i, j:j + out_width]
+                res_psum += nisa.nc_matmul(filter_tile_transpose, img_tile).reshape((c_out_pmax, out_width))
+        out_sbuf = nl.add(nl.copy(res_psum), b_t)
+        #out_sbuf[:, :] = nl.add(out_sbuf[:, :], nl.copy(res_psum))
+        #out_sbuf = nl.add(out_sbuf, b_t)
+        nl.store(X_out[b, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax, o_r], value = out_sbuf)
 
-  """      
-  #tiles_out_reshaped = tiles_out.reshape((BLOCKS_W, batch_size, max_p, out_height, out_width))
-  for out_tile in nl.affine_range(0, out_channels, max_p):
-    #oh, ow = nl.mgrid[0:out_height, 0:out_width]
-    b = nl.load(bias[out_tile:out_tile+max_p]).reshape((1, max_p, 1, 1))
-    tiles_out[out_tile//max_p, :, :, :, :] += b
-    nl.store(X_out[:, out_tile:out_tile+max_p, :, :], tiles_out[out_tile//max_p, :, :, :, :])"""
-  return X_out
-
-  """
-  out = nl.zeros((batch_size, n_c_out_tiles, nl.par_dim(tile_c), out_height, out_width), dtype=X.dtype, buffer=nl.sbuf)
-...
-product = nl.matmul(x_ij, w_ij)
-out[:, c_out_tile_idx, :, i, j] += product
-
-"""
-
-"""
-for tile in nl.affine_range(0, in_channels, max_p):
-        tiles_X[tile, ic, bs, ih, iw] = nl.load(X_reshaped[ic, bs, ih, iw])
-        tiles_W[tile, f_ic, f, oc] = nl.load(W_reshaped[f_ic, f, oc])
-
-        tile_x_c = nl.ndarray(
-          shape = (max_p, nl.par_dim(batch_size), input_height, input_width),
-          dtype = nl.bfloat16,
-          buffer = nl.sbuf
-        )
-        tile_w_c = nl.ndarray(
-          shape = (max_p, nl.par_dim(filter_height * filter_width), out_channels),
-          dtype = nl.bfloat16,
-          buffer = nl.sbuf
-        )
-        for c in nl.affine_range(max_p):
-          tile_x_c[c, bs, ih, iw] = tiles_X[tile,c, bs, ih, iw]
-          print("tile_x_c[0],", tile_x_c[0])
-          print("tile_x_c,", tile_x_c)
-          print(X)
-          print(tile_x_c)
-          #tile_x_c[c, bs, ih, iw] = nl.load(X_reshaped[ic, bs, ih, iw])
-          tile_w_c[c, f, oc] = tiles_W[tile, c, f, oc]
-          
-
-          for i in nl.affine_range(out_height):
-            for j in nl.affine_range(out_width):
-              x_ij = nl.ndarray(
-                shape = (nl.par_dim(batch_size), filter_height, filter_width),
-                dtype = nl.bfloat16,
-                buffer = nl.sbuf
-              )
-              x_ij[:] = tile_x_c[c, :, i: i+filter_height, j: j+filter_width]
-              print("xij[0],", x_ij[0])
-              x_ij_reshaped = nl.ndarray(
-                shape = (filter_height * filter_width, batch_size),
-                dtype = nl.bfloat16,
-                buffer = nl.sbuf
-              )
-              #x_ij_reshaped = x_ij.reshape((batch_size, filter_height * filter_width))
-              x_ij_reshaped = x_ij.reshape((filter_height * filter_width, batch_size))
-      
-              res_psum = nl.zeros((batch_size, max_p), nl.float32, buffer = nl.psum)
-              for out_tle in nl.affine_range(0,out_channels, max_p):
-                w_ij = nl.ndarray(
-                  shape = (nl.par_dim(filter_size), max_p),
-                  dtype = nl.bfloat16,
-                  buffer = nl.sbuf
-                )
-                #out = nl.ndarray((batch_size, (max_p)), dtype = nl.float32, buffer = nl.psum)
-                
-                w_ij[:,:] = tile_w_c[c, :, out_tle:out_tle+max_p]
-                res_psum += nisa.nc_matmul(x_ij_reshaped, w_ij)
-                #out = nki_matmul_fully_optimized_(x_ij_reshaped,w_ij)
-                b = nl.load(bias[out_tle:out_tle+max_p]).reshape((1, max_p))
-                b = nl.broadcast_to(b, shape=res_psum.shape)
-                res_psum += b
-                print(res_psum.shape)
-                #tiles_Out[:,out_tle//max_p, out_tle:out_tle+max_p, i, j] += out
-                res_sb = nl.copy(res_psum)
-                nl.store(X_out[:, out_tle:out_tle+max_p, i, j], res_psum)
-    
-    return X_out"""
+  return X_out  

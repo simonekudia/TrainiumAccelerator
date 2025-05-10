@@ -4,7 +4,7 @@ import os
 import itertools
 
 import numpy as np
-from conv2d_ref import conv2d_torch, conv2d_numpy, conv2d_numpy_matmul, conv2d_numpy_matmul_tiled
+from conv2d_ref import conv2d_torch, conv2d_numpy, conv2d_numpy_matmul, conv2d_numpy_matmul_tiled, conv2d_numpy_matmul_brainstorm, conv2d_numpy_matmul_brainstorm_tiled
 from utils import params_name, dtype_tol
 
 def test_conv2d_ref_kernels(ref_kernel, kernels, benchmark=False):
@@ -101,7 +101,9 @@ if __name__ == "__main__":
     test_kernels = [
         conv2d_numpy,
         conv2d_numpy_matmul,
-        conv2d_numpy_matmul_tiled
+        conv2d_numpy_matmul_tiled,
+        conv2d_numpy_matmul_brainstorm,
+        conv2d_numpy_matmul_brainstorm_tiled,
     ]
 
     test_conv2d_ref_kernels(ref_kernel, test_kernels, benchmark=args.benchmark)

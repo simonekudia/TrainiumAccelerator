@@ -1,0 +1,86 @@
+{
+    "in128_out128_filter3x3_batch16_256x256_float16": {
+        "gen_data": 1.3694946765899658,
+        "exec_time": 36.381049156188965,
+        "met_threshold": true,
+        "benchmark_time": 9893
+    },
+    "in128_out128_filter5x5_batch16_32x32_float16": {
+        "gen_data": 0.02207636833190918,
+        "exec_time": 14.477075338363647,
+        "met_threshold": false,
+        "benchmark_time": 2121
+    },
+    "in128_out256_filter3x3_batch4_32x32_float32": {
+        "gen_data": 0.005151033401489258,
+        "exec_time": 10.545451641082764,
+        "met_threshold": true,
+        "benchmark_time": 896
+    },
+    "in128_out256_filter3x3_batch4_256x256_float16": {
+        "gen_data": 0.3331000804901123,
+        "exec_time": 21.453404426574707,
+        "met_threshold": true,
+        "benchmark_time": 4943
+    },
+    "in128_out256_filter3x3_batch16_32x32_float32": {
+        "gen_data": 0.015079021453857422,
+        "exec_time": 13.811579704284668,
+        "met_threshold": false,
+        "benchmark_time": 3368
+    },
+    "in128_out256_filter3x3_batch64_32x32_float16": {
+        "gen_data": 0.07479214668273926,
+        "exec_time": 28.761117935180664,
+        "met_threshold": true,
+        "benchmark_time": 6774
+    },
+    "in128_out256_filter5x5_batch4_32x32_float32": {
+        "gen_data": 0.008330821990966797,
+        "exec_time": 12.031168460845947,
+        "met_threshold": true,
+        "benchmark_time": 2197
+    },
+    "in128_out256_filter5x5_batch16_32x32_float16": {
+        "gen_data": 0.025462865829467773,
+        "exec_time": 21.068055152893066,
+        "met_threshold": false,
+        "benchmark_time": 4277
+    },
+    "in256_out256_filter3x3_batch4_32x32_float32": {
+        "gen_data": 0.010451555252075195,
+        "exec_time": 11.379520177841187,
+        "met_threshold": true,
+        "benchmark_time": 1693
+    },
+    "in256_out256_filter3x3_batch16_32x32_float16": {
+        "gen_data": 0.041671037673950195,
+        "exec_time": 18.00830101966858,
+        "met_threshold": false,
+        "benchmark_time": 3345
+    },
+    "in256_out256_filter3x3_batch64_32x32_float16": {
+        "gen_data": 0.16985774040222168,
+        "exec_time": 50.39198708534241,
+        "met_threshold": false,
+        "benchmark_time": 13152
+    },
+    "in256_out256_filter5x5_batch4_32x32_float32": {
+        "gen_data": 0.016689300537109375,
+        "exec_time": 15.464321851730347,
+        "met_threshold": true,
+        "benchmark_time": 4405
+    },
+    "in256_out256_filter5x5_batch16_32x32_float16": {
+        "gen_data": 0.05057168006896973,
+        "exec_time": 36.81347393989563,
+        "met_threshold": false,
+        "benchmark_time": 8267
+    },
+    "in256_out256_filter5x5_batch64_32x32_float16": {
+        "gen_data": 0.1792306900024414,
+        "exec_time": 129.53277134895325,
+        "met_threshold": false,
+        "benchmark_time": 33272
+    }
+}
