@@ -194,6 +194,12 @@ def conv2d_nki(X, W, bias):
     buffer = nl.hbm
   )
 
+  X_m = nl.ndarray(
+    shape = (out_height * out_width, in_channels, batch_size, filter_height, filter_width),
+    dtype = X.dtype,
+    buffer = nl.hbm
+  )
+
   X_modified = nl.ndarray(
     shape = (in_channels*batch_size*filter_height*filter_width, out_height*out_width),
     dtype = X.dtype, 
@@ -221,10 +227,8 @@ def conv2d_nki(X, W, bias):
           #image_patch = nl.load(X[b, i*max_p:i*max_p+max_p, h*max_p:h*max_p+max_p, w*max_p:(w+1)*max_p], dtype = X.dtype, mask = (h + max_p <= input_height) & (w + max_p <= input_width))
           for j in nl.affine_range(min(out_width, w+max_p)):
             for k in nl.affine_range(min(out_height, h+max_p)):
-              curr = b * i * filter_height * filter_width
-
-              nl.store(X_modified[b*i*filter_size: b*i*filter_size + (filter_height*filter_width) ,k*out_width+j], value = image_patch[k:k+filter_height, j:j+filter_width].reshape((filter_height * filter_width)))
-
+              nl.store(X_modified[k*out_width+j, i, b, :], value = image_patch[k:k+filter_height, j:j+filter_width].reshape((filter_height * filter_width)))
+  X_modified = X_m.reshape((in_channels * batch_size * filter_height * filter_width, out_height * out_width))
   for i in nl.affine_range(BLOCKS_W):
     for j in nl.affine_range(BLOCKS_X):
       filter = nl.load(W[i:i+max_p, j:j+max_p])
@@ -240,7 +244,7 @@ def conv2d_nki(X, W, bias):
     out_tile = nl.load(out[:, i:i+max_p, :, :])
     out_tile += b
     nl.store(X_out[:, i:i+max_p, :, :], out_tile)
-  return out
+  #return out
   """
   for i in nl.affine_range(0, input_height):
     for j in nl.affine_range(0, input_width):
@@ -266,9 +270,10 @@ def conv2d_nki(X, W, bias):
   #   buffer = nl.sbuf,
   # )
 
-  image_tile = nl.ndarray(shape = (max_p, min(max_p, input_height), min(max_p, input_width)), dtype = X.dtype, buffer = nl.sbuf)
+  image_tile = nl.ndarray(shape = (max_p, min(max_p, input_height), input_width), dtype = X.dtype, buffer = nl.sbuf)
   for b in nl.affine_range(batch_size):  
     for out_tile in nl.affine_range(0, out_channels, max_p):
+      res_psum = nl.zeros()
       for in_tile in nl.affine_range(0, in_channels, max_p):
         w_ij = nl.ndarray(
                 shape = (nl.par_dim(filter_size), max_p),
@@ -276,13 +281,15 @@ def conv2d_nki(X, W, bias):
                 buffer = nl.sbuf
                 )
         w_ij[...] = nl.load(W[out_tile:out_tile+max_p, in_tile:in_tile+max_p])
+
         for i_h_tile in nl.affine_range(0, input_height, max_p):
           for i_w_tile in nl.affine_range(0, input_width, max_p):
-            image_tile[...] = nl.load(X[b, in_tile, i_h_tile:i_h_tile+max_p, i_w_tile:i_w_tile+max_p], mask = (i_h_tile + max_p <= input_height) & (i_w_tile + max_p <= input_width))
+            image_tile[...] = nl.load(X[b, in_tile: in_tile+max_p, i_h_tile:i_h_tile+max_p], mask = (i_h_tile + max_p <= input_height))
             for i in nl.affine_range(i_h_tile, min(i_h_tile + max_p, out_height)):
               for j in nl.affine_range(i_w_tile, min(i_w_tile + max_p, input_width)):
-                image_patch = image_tile[:, i:i + filter_height, j:j+filter_width].reshape((max_p, filter_height * filter_width))
+                image_patch = image_tile[:, i:i + filter_height, j:j+filter_width].reshape((filter_height * filter_width, max_p))
                 #out = nl.ndarray((batch_size, (max_p)), dtype = nl.float32, buffer = nl.psum)
+                
                       
           #print(X_reshaped)
           #print(X_reshaped.shape)
