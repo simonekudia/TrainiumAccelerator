@@ -220,7 +220,7 @@ def conv2d_nki(X, W, bias):
           
           input_tile = nl.load(X_reshaped[b, bl_in * c_in_pmax: (bl_in + 1) * c_in_pmax, bl_ih: bl_ih + free_dim_max])
           res_psum = nl.zeros((c_out_pmax, out_width), dtype = nl.float32, buffer = nl.psum)
-          for o_r in nl.affine_range(min(out_height, bl_ih + free_dim_max)):
+          for o_r in nl.affine_range(min(out_height, bl_ih + free_dim_max )):
             
             for i in nl.affine_range(filter_height):
               for j in nl.affine_range(filter_width):
@@ -232,13 +232,15 @@ def conv2d_nki(X, W, bias):
                 print(filter_tile)
                 #input_tile.reshape((c_in_pmax, input_height, input_width))
                 print(input_tile.shape)
+
+                valid_height = (i + o_r) < (bl_ih - filter_height + 1)
                 img_tile = input_tile[:, i+o_r: i+o_r+1, j:j + out_width]
 
-                res_psum += nisa.nc_matmul(filter_tile, img_tile).reshape((c_out_pmax, out_width))
-          res_sbuf = nl.copy(res_psum)
-          res_sbuf = res_sbuf.reshape((c_out_pmax, out_width))
-          #out_t = nl.load(X_out[b, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax, o_r])
-          out_sbuf[:, o_r, :] = nl.add(out_sbuf[:, o_r, :], res_sbuf)
+                res_psum += nisa.nc_matmul(filter_tile, img_tile, mask=valid_height).reshape((c_out_pmax, out_width))
+            res_sbuf = nl.copy(res_psum)
+            res_sbuf = res_sbuf.reshape((c_out_pmax, out_width))
+            #out_t = nl.load(X_out[b, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax, o_r])
+            out_sbuf[:, o_r, :] = nl.add(out_sbuf[:, o_r, :], res_sbuf)
     
       #out_t = nl.load(X_out[b, bl_out*c_out_pmax: (bl_out + 1) * c_out_pmax])
       #print("out", out_t.shape)
