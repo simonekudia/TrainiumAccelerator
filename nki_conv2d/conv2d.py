@@ -207,23 +207,30 @@ def conv2d_nki(X, W, bias):
   max_p = nl.tile_size.pmax
   BLOCKS_X = in_channels // max_p
   BLOCKS_W = out_channels // max_p
+  print("starting")
 
-  for i in nl.affine_range(BLOCKS_X):
+  for i in nl.affine_range(in_channels):
     for b in nl.affine_range(batch_size):
-      for h in nl.affine_range(nl.ceil(input_height // max_p)):
-        for w in nl.affine_range(nl.ceil(input_width // max_p)):
-          image_patch = nl.load(X[b, i:i+max_p, h:h+max_p, w:w+max_p], dtype = X.dtype)
+      for h in nl.affine_range(math.ceil(input_height / max_p)):
+        for w in nl.affine_range(math.ceil(input_width / max_p)):
+          print("image")
+          h_min = min(h*max_p+ max_p, input_height)
+          w_min = min(w*max_p + max_p, input_width)
+          image = nl.load(X[b, i,h*max_p:h_min], dtype = X.dtype)
+          image_patch = image[:, w*max_p:w_min]
+          #image_patch = nl.load(X[b, i*max_p:i*max_p+max_p, h*max_p:h*max_p+max_p, w*max_p:(w+1)*max_p], dtype = X.dtype, mask = (h + max_p <= input_height) & (w + max_p <= input_width))
           for j in nl.affine_range(min(out_width, w+max_p)):
             for k in nl.affine_range(min(out_height, h+max_p)):
-              curr = b * i * max_p * filter_height * filter_width
+              curr = b * i * filter_height * filter_width
 
-              nl.store(X_modified[curr: curr + (max_p*filter_height*filter_width) ,k*out_width+j], value = image_patch[:, k:k+filter_height, j:j+filter_width].reshape((max_p*filter_height * filter_width)))
+              nl.store(X_modified[b*i*filter_size: b*i*filter_size + (filter_height*filter_width) ,k*out_width+j], value = image_patch[k:k+filter_height, j:j+filter_width].reshape((filter_height * filter_width)))
 
   for i in nl.affine_range(BLOCKS_W):
     for j in nl.affine_range(BLOCKS_X):
-      filter = nl.load(W[j:j+max_p, i:i+max_p])
+      filter = nl.load(W[i:i+max_p, j:j+max_p])
       for b in nl.affine_range(batch_size):
-        curr = b * i * max_p * filter_height * filter_width
+        curr = b * i * max_p * filter_size
+        print("curr",curr)
         nl.store(W_flattened[curr: curr + (max_p * filter_height *filter_width),i:i+max_p], value = filter.reshape((max_p, max_p* filter_height * filter_width)))
   
   out = nki_matmul_fully_optimized_(W_flattened, X_modified)
