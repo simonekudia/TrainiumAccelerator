@@ -191,7 +191,7 @@ def conv2d_numpy_matmul_brainstorm_tiled(X, W, bias):
     W_out = input_width - filter_width + 1
 
     tile_sz = 128
-    in_sz = input_width // 2
+    in_sz = W_out // 2
 
     W_reshaped = np.moveaxis(W, [0, 1, 2, 3], [2,3,0,1])
     print("W_reshaped.shape", W_reshaped.shape)
@@ -204,15 +204,15 @@ def conv2d_numpy_matmul_brainstorm_tiled(X, W, bias):
             b_tile = bias[oc: oc + tile_sz]
             b_tile = b_tile.reshape(tile_sz, 1)
             for o_r in range(H_out):
-                for w_tile in range(0, input_width, in_sz):
-                    o_w_tile = min(in_sz, W_out-w_tile)
+                for w_tile in range(0, W_out, in_sz):
+                    #o_w_tile = min(in_sz, W_out-w_tile)
                     #print(w_tile, in_sz, W_out, o_w_tile)
                     for ic in range(0, in_channels, tile_sz):
                         for i in range(filter_height):
                             for j in range(filter_width):
-                                x_ij = X[b, ic: ic + tile_sz, i+o_r, w_tile+j: w_tile+j+ o_w_tile].reshape(tile_sz, -1)
+                                x_ij = X[b, ic: ic + tile_sz, i+o_r, w_tile+j: w_tile+j+ in_sz].reshape(tile_sz, -1)
                                 w_ij = W_reshaped[i, j, oc: oc + tile_sz, ic: ic + tile_sz]
-                                out[b, oc: oc + tile_sz, o_r, w_tile: w_tile + o_w_tile] += (w_ij @ x_ij).reshape(tile_sz, -1)
+                                out[b, oc: oc + tile_sz, o_r, w_tile: w_tile + in_sz] += (w_ij @ x_ij).reshape(tile_sz, -1)
             # Add the bias
                 out[b, oc:oc+tile_sz, o_r, :] += b_tile
     return out
