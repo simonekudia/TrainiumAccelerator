@@ -197,23 +197,25 @@ def conv2d_numpy_matmul_brainstorm_tiled(X, W, bias):
     print("W_reshaped.shape", W_reshaped.shape)
 
     out = np.zeros((batch_size, out_channels, H_out, W_out))
-    #print(input_tile, input_height, input_width)
 
     for b in range(batch_size):
+        # process output channels in tiles 
         for oc in range(0, out_channels, tile_sz):
+            # one bias vector per output channel tile, reuse across tile
             b_tile = bias[oc: oc + tile_sz]
             b_tile = b_tile.reshape(tile_sz, 1)
             for o_r in range(H_out):
+                # process output rows in tiles, in width dimension
                 for w_tile in range(0, W_out, in_sz):
-                    #o_w_tile = min(in_sz, W_out-w_tile)
-                    #print(w_tile, in_sz, W_out, o_w_tile)
+                    # process input channels in tiles with dimension 128
                     for ic in range(0, in_channels, tile_sz):
+                        # process filter for current output and input channel tile, accumulate into output tile
                         for i in range(filter_height):
                             for j in range(filter_width):
                                 x_ij = X[b, ic: ic + tile_sz, i+o_r, w_tile+j: w_tile+j+ in_sz].reshape(tile_sz, -1)
                                 w_ij = W_reshaped[i, j, oc: oc + tile_sz, ic: ic + tile_sz]
                                 out[b, oc: oc + tile_sz, o_r, w_tile: w_tile + in_sz] += (w_ij @ x_ij).reshape(tile_sz, -1)
-            # Add the bias
+                # Add the bias
                 out[b, oc:oc+tile_sz, o_r, :] += b_tile
     return out
 
